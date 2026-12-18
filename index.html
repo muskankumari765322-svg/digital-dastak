@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Digital Dastak — Latest News</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    @keyframes marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+    .animate-marquee { display: inline-block; white-space: nowrap; animation: marquee 22s linear infinite; }
+    .line-clamp-2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .line-clamp-3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col">
+
+  <!-- BREAKING NEWS BAR -->
+  <div id="breakingBar" class="hidden bg-red-600 text-white text-sm font-medium overflow-hidden">
+    <div class="max-w-6xl mx-auto flex items-center">
+      <span class="bg-red-800 px-3 py-1.5 font-bold uppercase tracking-wider shrink-0 text-xs">Breaking</span>
+      <div class="overflow-hidden flex-1 py-1.5 px-2">
+        <div id="breakingText" class="animate-marquee"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+    <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <button onclick="showPublic()" class="text-left">
+        <span class="text-2xl font-black tracking-tight text-slate-900">Digital <span class="text-red-600">Dastak</span></span>
+      </button>
+      <div class="flex items-center gap-2">
+        <button id="toggleAdminBtn" onclick="openAdmin()" class="text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 transition">
+          Admin Panel
+        </button>
+      </div>
+    </div>
+
+    <!-- CATEGORY NAV (Reader View) -->
+    <nav id="categoryNav" class="max-w-6xl mx-auto px-4 pb-2.5 flex items-center gap-2 overflow-x-auto no-scrollbar">
+      <!-- Dynamic categories injected here -->
+    </nav>
+  </header>
+
+  <!-- MAIN PUBLIC VIEW -->
+  <main id="publicView" class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+    <!-- Search -->
+    <div class="mb-6">
+      <input id="searchInput" type="search" placeholder="Search news..." oninput="renderArticles()"
+        class="w-full sm:max-w-md px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 text-sm" />
+    </div>
+
+    <!-- Hero Featured Story -->
+    <section id="heroSection" class="mb-8 hidden"></section>
+
+    <!-- Articles Grid -->
+    <section>
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="feedHeading" class="text-lg font-bold text-slate-900">Latest News</h2>
+        <span id="articleCount" class="text-xs text-slate-500"></span>
+      </div>
+      <div id="articlesGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+      <p id="emptyState" class="hidden text-center text-slate-500 py-16">No published articles yet. Open the Admin Panel to publish your first story!</p>
+    </section>
+  </main>
+
+  <!-- ARTICLE READER MODAL -->
+  <div id="articleModal" class="hidden fixed inset-0 z-50 bg-black/60 p-3 sm:p-6 overflow-y-auto">
+    <div class="bg-white rounded-2xl max-w-3xl mx-auto overflow-hidden shadow-2xl my-4">
+      <div class="relative">
+        <img id="modalImage" class="w-full h-56 sm:h-80 object-cover hidden" alt="" />
+        <button onclick="closeModal()" class="absolute top-3 right-3 bg-black/70 text-white w-9 h-9 rounded-full font-bold hover:bg-black">✕</button>
+      </div>
+      <div class="p-5 sm:p-7">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <span id="modalCategory" class="text-xs font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-red-50 text-red-700"></span>
+          <span id="modalBreaking" class="hidden text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-red-600 text-white">Breaking</span>
+          <span id="modalDate" class="text-xs text-slate-500 ml-auto"></span>
+        </div>
+        <h1 id="modalTitle" class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight mb-3"></h1>
+        <p id="modalSummary" class="text-base text-slate-600 font-medium mb-4 pb-4 border-b border-slate-200"></p>
+        <div id="modalContent" class="text-slate-800 leading-relaxed whitespace-pre-line text-[15px]"></div>
+        <div class="mt-6 pt-4 border-t border-slate-200 flex flex-wrap gap-2">
+          <button onclick="shareWhatsApp()" class="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700">Share on WhatsApp</button>
+          <button onclick="copyArticleLink()" class="px-4 py-2 rounded-lg bg-slate-100 text-slate-800 text-sm font-semibold hover:bg-slate-200">Copy Link</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ADMIN LOGIN VIEW -->
+  <section id="loginView" class="hidden flex-1 flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-sm rounded-2xl shadow-sm border border-slate-200 p-6">
+      <h2 class="text-xl font-black mb-1">Admin Login</h2>
+      <p class="text-sm text-slate-500 mb-5">Sign in with your Digital Dastak admin account.</p>
+      <form onsubmit="handleLogin(event)" class="space-y-3">
+        <input id="loginEmail" type="email" required placeholder="Admin Email" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+        <input id="loginPassword" type="password" required placeholder="Password" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+        <p id="loginError" class="hidden text-xs text-red-600 font-medium"></p>
+        <button type="submit" class="w-full py-2.5 rounded-lg bg-red-600 text-white font-bold text-sm hover:bg-red-700">Login to Dashboard</button>
+      </form>
+      <button onclick="showPublic()" class="w-full mt-3 py-2 text-xs text-slate-500 hover:underline">← Back to Website</button>
+    </div>
+  </section>
+
+  <!-- ADMIN DASHBOARD VIEW -->
+  <section id="adminView" class="hidden flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <div>
+        <h2 class="text-2xl font-black">Admin Dashboard</h2>
+        <p id="adminEmailLabel" class="text-xs text-slate-500"></p>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="showPublic()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-sm font-semibold hover:bg-slate-100">View Site</button>
+        <button onclick="handleLogout()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800">Logout</button>
+      </div>
+    </div>
+
+    <!-- Admin Tabs -->
+    <div class="flex gap-2 border-b border-slate-200 mb-6 overflow-x-auto">
+      <button onclick="switchTab('articleFormTab')" id="tabBtn-articleFormTab" class="tab-btn px-4 py-2 text-sm font-bold border-b-2 border-red-600 text-red-600 whitespace-nowrap">+ Publish / Edit News</button>
+      <button onclick="switchTab('manageArticlesTab')" id="tabBtn-manageArticlesTab" class="tab-btn px-4 py-2 text-sm font-semibold text-slate-500 border-b-2 border-transparent whitespace-nowrap">Manage Articles</button>
+      <button onclick="switchTab('categoriesTab')" id="tabBtn-categoriesTab" class="tab-btn px-4 py-2 text-sm font-semibold text-slate-500 border-b-2 border-transparent whitespace-nowrap">Categories</button>
+    </div>
+
+    <!-- TAB 1: PUBLISH / EDIT ARTICLE -->
+    <div id="articleFormTab" class="bg-white rounded-2xl border border-slate-200 p-5 max-w-3xl">
+      <h3 id="formHeading" class="text-lg font-bold mb-4">Add New Article</h3>
+      <form onsubmit="saveArticle(event)" class="space-y-4">
+        <input type="hidden" id="editArticleId" />
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Headline *</label>
+          <input id="artTitle" required placeholder="Enter news headline..." class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Category</label>
+            <select id="artCategory" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Status</label>
+            <select id="artStatus" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm bg-white">
+              <option value="published">Published (Live)</option>
+              <option value="draft">Draft (Hidden)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Short Summary</label>
+          <input id="artSummary" placeholder="1-2 line summary shown on news card" class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Full News Content *</label>
+          <textarea id="artContent" required rows="7" placeholder="Write the full article here..." class="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm"></textarea>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Upload Photo</label>
+            <input id="artImageFile" type="file" accept="image/*" class="w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:font-semibold" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold uppercase text-slate-600 mb-1">Or Image URL</label>
+            <input id="artImageUrl" type="url" placeholder="https://..." class="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-sm font-semibold text-red-700 cursor-pointer">
+          <input id="artBreaking" type="checkbox" class="w-4 h-4 accent-red-600" />
+          Mark as Breaking News (shows in top ticker)
+        </label>
+        <p id="articleStatusMsg" class="text-xs font-semibold hidden"></p>
+        <div class="flex gap-2">
+          <button type="submit" id="saveArticleBtn" class="px-5 py-2.5 rounded-lg bg-red-600 text-white font-bold text-sm hover:bg-red-700">Save Article</button>
+          <button type="button" onclick="resetArticleForm()" class="px-4 py-2.5 rounded-lg border border-slate-300 text-sm font-semibold">Reset</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- TAB 2: MANAGE ARTICLES -->
+    <div id="manageArticlesTab" class="hidden space-y-3"></div>
+
+    <!-- TAB 3: CATEGORIES -->
+    <div id="categoriesTab" class="hidden max-w-xl space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <h3 class="text-lg font-bold mb-3">Add New Category</h3>
+        <form onsubmit="addCategory(event)" class="flex gap-2">
+          <input id="newCatName" required placeholder="e.g. Bihar, Politics, Sports, Tech" class="flex-1 px-3.5 py-2 rounded-lg border border-slate-300 text-sm" />
+          <button type="submit" class="px-4 py-2 rounded-lg bg-red-600 text-white font-bold text-sm hover:bg-red-700">Add</button>
+        </form>
+        <p id="catMsg" class="text-xs mt-2 hidden"></p>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200 p-5">
+        <h3 class="text-sm font-bold uppercase text-slate-500 mb-3">Your Categories</h3>
+        <div id="adminCategoriesList" class="space-y-2"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="bg-slate-900 text-slate-400 text-center py-6 text-xs mt-10">
+    <p>© <span id="year"></span> <strong class="text-white">Digital Dastak</strong>. All rights reserved.</p>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // PASTE YOUR SUPABASE URL AND PUBLISHABLE KEY BELOW
+    // =========================================================================
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_KEY = 'YOUR_SUPABASE_PUBLISHABLE_KEY';
+    // =========================================================================
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let categories = [];
+    let publishedArticles = [];
+    let allArticles = [];
+    let activeCategory = 'ALL';
+    let currentArticle = null;
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    function makeSlug(text) {
+      return text.toLowerCase().trim().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-') + '-' + Date.now().toString().slice(-4);
+    }
+
+    function escapeHtml(str = '') {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    async function loadPublicData() {
+      const { data: cats } = await db.from('categories').select('*').order('name');
+      categories = cats || [];
+      renderCategoryNav();
+
+      const { data: arts } = await db.from('articles').select('*, categories(name)').eq('status', 'published').order('created_at', { ascending: false });
+      publishedArticles = arts || [];
+      renderBreaking();
+      renderArticles();
+    }
+
+    function renderCategoryNav() {
+      const nav = document.getElementById('categoryNav');
+      const pills = [{ id: 'ALL', name: 'All News' }, ...categories];
+      nav.innerHTML = pills.map(c => `
+        <button onclick="selectCategory('${c.id}')"
+          class="px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap transition ${activeCategory === c.id ? 'bg-red-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+          ${escapeHtml(c.name)}
+        </button>
+      `).join('');
+    }
+
+    function selectCategory(id) {
+      activeCategory = id;
+      renderCategoryNav();
+      const found = categories.find(c => c.id === id);
+      document.getElementById('feedHeading').textContent = found ? found.name : 'Latest News';
+      renderArticles();
+    }
+
+    function renderBreaking() {
+      const breaking = publishedArticles.filter(a => a.is_breaking);
+      const bar = document.getElementById('breakingBar');
+      if (!breaking.length) { bar.classList.add('hidden'); return; }
+      bar.classList.remove('hidden');
+      document.getElementById('breakingText').textContent = breaking.map(a => a.title).join('   •   ');
+    }
+
+    function renderArticles() {
+      const q = (document.getElementById('searchInput').value || '').toLowerCase();
+      let list = publishedArticles.filter(a => {
+        const matchCat = activeCategory === 'ALL' || a.category_id === activeCategory;
+        const matchQ = !q || a.title.toLowerCase().includes(q) || (a.summary || '').toLowerCase().includes(q);
+        return matchCat && matchQ;
+      });
+
+      document.getElementById('articleCount').textContent = `${list.length} ${list.length === 1 ? 'story' : 'stories'}`;
+      const hero = document.getElementById('heroSection');
+      const grid = document.getElementById('articlesGrid');
+      const empty = document.getElementById('emptyState');
+
+      if (!list.length) {
+        hero.classList.add('hidden');
+        grid.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      const [first, ...rest] = list;
+      if (activeCategory === 'ALL' && !q) {
+        hero.classList.remove('hidden');
+        hero.innerHTML = `
+          <article onclick="openArticle('${first.id}')" class="cursor-pointer bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition grid grid-cols-1 md:grid-cols-2">
+            ${first.image_url ? `<img src="${first.image_url}" class="w-full h-56 md:h-full object-cover" alt="">` : `<div class="w-full h-56 md:h-full bg-slate-200 flex items-center justify-center text-slate-400 font-bold">Digital Dastak</div>`}
+            <div class="p-6 flex flex-col justify-center">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs font-bold uppercase text-red-600">${escapeHtml(first.categories?.name || 'News')}</span>
+                ${first.is_breaking ? `<span class="text-[10px] font-bold uppercase bg-red-600 text-white px-2 py-0.5 rounded">Breaking</span>` : ''}
+              </div>
+              <h1 class="text-2xl sm:text-3xl font-black text-slate-900 leading-tight mb-3">${escapeHtml(first.title)}</h1>
+              <p class="text-slate-600 text-sm line-clamp-3 mb-4">${escapeHtml(first.summary || first.content)}</p>
+              <span class="text-xs text-slate-400">${new Date(first.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+            </div>
+          </article>
+        `;
+      } else {
+        hero.classList.add('hidden');
+        rest.unshift(first);
+      }
+
+      grid.innerHTML = rest.map(a => `
+        <article onclick="openArticle('${a.id}')" class="cursor-pointer bg-white rounded-2xl overflow-hidden border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col">
+          ${a.image_url ? `<img src="${a.image_url}" class="w-full h-44 object-cover" alt="">` : `<div class="w-full h-44 bg-slate-100 flex items-center justify-center text-slate-400 text-sm font-bold">Digital Dastak</div>`}
+          <div class="p-4 flex-1 flex flex-col">
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="text-[11px] font-bold uppercase text-red-600">${escapeHtml(a.categories?.name || 'News')}</span>
+              ${a.is_breaking ? `<span class="text-[10px] font-bold uppercase bg-red-600 text-white px-1.5 py-0.5 rounded">Breaking</span>` : ''}
+            </div>
+            <h3 class="font-bold text-slate-900 leading-snug mb-2 line-clamp-2">${escapeHtml(a.title)}</h3>
+            <p class="text-xs text-slate-600 line-clamp-2 mb-3 flex-1">${escapeHtml(a.summary || a.content)}</p>
+            <span class="text-[11px] text-slate-400">${new Date(a.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+          </div>
+        </article>
+      `).join('');
+    }
+
+    function openArticle(id) {
+      const a = publishedArticles.find(x => x.id === id);
+      if (!a) return;
+      currentArticle = a;
+      const img = document.getElementById('modalImage');
+      if (a.image_url) { img.src = a.image_url; img.classList.remove('hidden'); } else { img.classList.add('hidden'); }
+      document.getElementById('modalCategory').textContent = a.categories?.name || 'News';
+      document.getElementById('modalBreaking').classList.toggle('hidden', !a.is_breaking);
+      document.getElementById('modalDate').textContent = new Date(a.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      document.getElementById('modalTitle').textContent = a.title;
+      document.getElementById('modalSummary').textContent = a.summary || '';
+      document.getElementById('modalSummary').classList.toggle('hidden', !a.summary);
+      document.getElementById('modalContent').textContent = a.content;
+      document.getElementById('articleModal').classList.remove('hidden');
+    }
+
+    function closeModal() { document.getElementById('articleModal').classList.add('hidden'); }
+    function shareWhatsApp() {
+      if (!currentArticle) return;
+      window.open(`https://wa.me/?text=${encodeURIComponent(currentArticle.title + ' - ' + window.location.href)}`, '_blank');
+    }
+    function copyArticleLink() {
+      navigator.clipboard?.writeText(window.location.href);
+      alert('Link copied!');
+    }
+
+    // ---- VIEWS & AUTH ----
+    function showPublic() {
+      document.getElementById('publicView').classList.remove('hidden');
+      document.getElementById('categoryNav').classList.remove('hidden');
+      document.getElementById('loginView').classList.add('hidden');
+      document.getElementById('adminView').classList.add('hidden');
+      loadPublicData();
+    }
+
+    async function openAdmin() {
+      const { data: { session } } = await db.auth.getSession();
+      document.getElementById('publicView').classList.add('hidden');
+      document.getElementById('categoryNav').classList.add('hidden');
+      if (session) {
+        document.getElementById('loginView').classList.add('hidden');
+        document.getElementById('adminView').classList.remove('hidden');
+        document.getElementById('adminEmailLabel').textContent = session.user.email;
+        loadAdminData();
+      } else {
+        document.getElementById('loginView').classList.remove('hidden');
+        document.getElementById('adminView').classList.add('hidden');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.classList.add('hidden');
+      const { error } = await db.auth.signInWithPassword({
+        email: document.getElementById('loginEmail').value.trim(),
+        password: document.getElementById('loginPassword').value
+      });
+      if (error) {
+        errEl.textContent = error.message;
+        errEl.classList.remove('hidden');
+        return;
+      }
+      openAdmin();
+    }
+
+    async function handleLogout() {
+      await db.auth.signOut();
+      showPublic();
+    }
+
+    function switchTab(tabId) {
+      ['articleFormTab', 'manageArticlesTab', 'categoriesTab'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', id !== tabId);
+        const btn = document.getElementById('tabBtn-' + id);
+        btn.classList.toggle('border-red-600', id === tabId);
+        btn.classList.toggle('text-red-600', id === tabId);
+        btn.classList.toggle('text-slate-500', id !== tabId);
+        btn.classList.toggle('border-transparent', id !== tabId);
+      });
+    }
+
+    async function loadAdminData() {
+      const { data: cats } = await db.from('categories').select('*').order('name');
+      categories = cats || [];
+      const select = document.getElementById('artCategory');
+      select.innerHTML = `<option value="">-- Select Category --</option>` + categories.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+
+      document.getElementById('adminCategoriesList').innerHTML = categories.length
+        ? categories.map(c => `
+            <div class="flex items-center justify-between py-2 px-3 rounded-lg bg-slate-50 border border-slate-200">
+              <span class="font-semibold text-sm">${escapeHtml(c.name)}</span>
+              <button onclick="deleteCategory('${c.id}')" class="text-xs font-bold text-red-600 hover:underline">Delete</button>
+            </div>
+          `).join('')
+        : `<p class="text-xs text-slate-500">No categories yet. Add one above!</p>`;
+
+      const { data: arts } = await db.from('articles').select('*, categories(name)').order('created_at', { ascending: false });
+      allArticles = arts || [];
+      document.getElementById('manageArticlesTab').innerHTML = allArticles.length
+        ? allArticles.map(a => `
+            <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded ${a.status === 'published' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-700'}">${a.status}</span>
+                  ${a.is_breaking ? `<span class="text-[10px] font-bold uppercase bg-red-600 text-white px-2 py-0.5 rounded">Breaking</span>` : ''}
+                  <span class="text-xs text-slate-500">${escapeHtml(a.categories?.name || 'No category')}</span>
+                </div>
+                <p class="font-bold text-sm text-slate-900">${escapeHtml(a.title)}</p>
+              </div>
+              <div class="flex gap-2 shrink-0">
+                <button onclick="editArticle('${a.id}')" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-bold hover:bg-slate-200">Edit</button>
+                <button onclick="deleteArticle('${a.id}')" class="px-3 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-bold hover:bg-red-100">Delete</button>
+              </div>
+            </div>
+          `).join('')
+        : `<p class="text-sm text-slate-500 bg-white p-6 rounded-xl border border-slate-200 text-center">No articles yet.</p>`;
+    }
+
+    async function addCategory(e) {
+      e.preventDefault();
+      const name = document.getElementById('newCatName').value.trim();
+      const msg = document.getElementById('catMsg');
+      const { error } = await db.from('categories').insert([{ name, slug: makeSlug(name) }]);
+      msg.classList.remove('hidden');
+      if (error) { msg.textContent = error.message; msg.className = 'text-xs mt-2 text-red-600 font-semibold'; return; }
+      msg.textContent = 'Category added!';
+      msg.className = 'text-xs mt-2 text-green-600 font-semibold';
+      document.getElementById('newCatName').value = '';
+      loadAdminData();
+    }
+
+    async function deleteCategory(id) {
+      if (!confirm('Delete this category?')) return;
+      await db.from('categories').delete().eq('id', id);
+      loadAdminData();
+    }
+
+    async function saveArticle(e) {
+      e.preventDefault();
+      const btn = document.getElementById('saveArticleBtn');
+      const msg = document.getElementById('articleStatusMsg');
+      btn.disabled = true;
+      btn.textContent = 'Saving...';
+      msg.classList.add('hidden');
+
+      let imageUrl = document.getElementById('artImageUrl').value.trim() || null;
+      const file = document.getElementById('artImageFile').files[0];
+      if (file) {
+        const fileName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '')}`;
+        const { error: upErr } = await db.storage.from('news-images').upload(fileName, file);
+        if (upErr) {
+          msg.textContent = 'Image upload failed: ' + upErr.message;
+          msg.className = 'text-xs font-semibold text-red-600';
+          msg.classList.remove('hidden');
+          btn.disabled = false; btn.textContent = 'Save Article';
+          return;
+        }
+        const { data: pub } = db.storage.from('news-images').getPublicUrl(fileName);
+        imageUrl = pub.publicUrl;
+      }
+
+      const id = document.getElementById('editArticleId').value;
+      const payload = {
+        title: document.getElementById('artTitle').value.trim(),
+        summary: document.getElementById('artSummary').value.trim() || null,
+        content: document.getElementById('artContent').value.trim(),
+        category_id: document.getElementById('artCategory').value || null,
+        status: document.getElementById('artStatus').value,
+        is_breaking: document.getElementById('artBreaking').checked,
+        image_url: imageUrl
+      };
+
+      let error;
+      if (id) {
+        ({ error } = await db.from('articles').update(payload).eq('id', id));
+      } else {
+        payload.slug = makeSlug(payload.title);
+        ({ error } = await db.from('articles').insert([payload]));
+      }
+
+      btn.disabled = false;
+      btn.textContent = 'Save Article';
+      msg.classList.remove('hidden');
+      if (error) {
+        msg.textContent = error.message;
+        msg.className = 'text-xs font-semibold text-red-600';
+        return;
+      }
+      msg.textContent = id ? 'Article updated!' : 'Article saved!';
+      msg.className = 'text-xs font-semibold text-green-600';
+      resetArticleForm(true);
+      loadAdminData();
+    }
+
+    function editArticle(id) {
+      const a = allArticles.find(x => x.id === id);
+      if (!a) return;
+      document.getElementById('editArticleId').value = a.id;
+      document.getElementById('artTitle').value = a.title;
+      document.getElementById('artSummary').value = a.summary || '';
+      document.getElementById('artContent').value = a.content;
+      document.getElementById('artCategory').value = a.category_id || '';
+      document.getElementById('artStatus').value = a.status;
+      document.getElementById('artImageUrl').value = a.image_url || '';
+      document.getElementById('artBreaking').checked = !!a.is_breaking;
+      document.getElementById('formHeading').textContent = 'Edit Article';
+      document.getElementById('saveArticleBtn').textContent = 'Update Article';
+      switchTab('articleFormTab');
+    }
+
+    function resetArticleForm(keepMsg = false) {
+      document.getElementById('editArticleId').value = '';
+      document.getElementById('artTitle').value = '';
+      document.getElementById('artSummary').value = '';
+      document.getElementById('artContent').value = '';
+      document.getElementById('artCategory').value = '';
+      document.getElementById('artStatus').value = 'published';
+      document.getElementById('artImageUrl').value = '';
+      document.getElementById('artImageFile').value = '';
+      document.getElementById('artBreaking').checked = false;
+      document.getElementById('formHeading').textContent = 'Add New Article';
+      document.getElementById('saveArticleBtn').textContent = 'Save Article';
+      if (!keepMsg) document.getElementById('articleStatusMsg').classList.add('hidden');
+    }
+
+    async function deleteArticle(id) {
+      if (!confirm('Delete this article permanently?')) return;
+      await db.from('articles').delete().eq('id', id);
+      loadAdminData();
+    }
+
+    // Boot
+    loadPublicData();
+  </script>
+</body>
+</html>
